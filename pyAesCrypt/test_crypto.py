@@ -97,6 +97,15 @@ def corruptFile(fp, offset):
             ftc.write(b'\x58')
 
 
+class TestStretch(unittest.TestCase):
+    def test_v2_unicode_password(self):
+        # Expected output from pyAesCrypt 6.1.1 for this IV and password.
+        self.assertEqual(
+            pyAesCrypt.crypto.stretch("clé🔑", bytes(range(16))).hex(),
+            "66cc3f4609bacf377881a90210166bd780b2d7040170f1bb328688f91cc70259",
+        )
+
+
 # test encryption and decryption
 # NOTE: SOME TESTS REQUIRE AES CRYPT INSTALLED, WITH ITS BINARY IN $PATH
 class TestEncDec(unittest.TestCase):

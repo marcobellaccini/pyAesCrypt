@@ -36,6 +36,7 @@
 
 # pyAesCrypt module
 
+import hashlib
 import io
 import warnings
 from os import path, remove, urandom
@@ -63,11 +64,11 @@ def stretch(passw, iv1):
     # hash the external iv and the password 8192 times
     digest = iv1 + (16 * b"\x00")
 
-    for i in range(8192):
-        passHash = hashes.Hash(hashes.SHA256(), backend=default_backend())
-        passHash.update(digest)
-        passHash.update(bytes(passw, "utf_16_le"))
-        digest = passHash.finalize()
+    password = bytes(passw, "utf_16_le")
+    for _ in range(8192):
+        passHash = hashlib.sha256(digest)
+        passHash.update(password)
+        digest = passHash.digest()
 
     return digest
 
