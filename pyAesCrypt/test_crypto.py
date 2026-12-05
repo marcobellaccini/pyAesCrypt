@@ -16,11 +16,14 @@
 
 # test suite for pyAesCrypt
 
+import io
 import unittest
 import os
 import shutil
 import filecmp
 import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from os.path import isfile
 import pyAesCrypt
 
@@ -161,6 +164,33 @@ class TestEncDec(unittest.TestCase):
             pyAesCrypt.decryptFile(ct, ou, password, bufferSize)
             # check that the original file and the output file are equal
             self.assertTrue(filecmp.cmp(pt, ou))
+
+class TestPadding(unittest.TestCase):
+    def test_decrypt_file_one_byte_below_default_buffer(self):
+        plaintext = b"x" * 65535
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "original"
+            encrypted = source.with_suffix(".aes")
+            decrypted = source.with_suffix(".decr")
+            source.write_bytes(plaintext)
+
+            pyAesCrypt.encryptFile(source, encrypted, password)
+            pyAesCrypt.decryptFile(encrypted, decrypted, password)
+
+            self.assertEqual(decrypted.read_bytes(), plaintext)
+
+    def test_decryption_at_buffer_boundaries(self):
+        for buf in (16, 128):
+            for size in (0, buf - 15, buf - 1, buf, buf + 1, 2 * buf - 1):
+                with self.subTest(buffer=buf, size=size):
+                    plaintext = bytes(range(size))
+                    encrypted = io.BytesIO()
+                    pyAesCrypt.encryptStream(io.BytesIO(plaintext), encrypted, password, buf)
+                    encrypted.seek(0)
+                    output = io.BytesIO()
+                    pyAesCrypt.decryptStream(encrypted, output, password, buf)
+                    self.assertEqual(output.getvalue(), plaintext)
+
 
 # test binary stream functions
 class TestBS(unittest.TestCase):

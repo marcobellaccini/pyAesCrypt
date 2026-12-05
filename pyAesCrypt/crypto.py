@@ -373,36 +373,34 @@ def decryptStream(fIn, fOut, passw, bufferSize=bufferSizeDef, inputLength=None):
     # instantiate actual HMAC-SHA256 of the ciphertext
     hmac0Act = hmac.HMAC(intKey, hashes.SHA256(), backend=default_backend())
 
-    # decrypt ciphertext, until last block is reached
-    last_block_reached = False
-    while not last_block_reached:
-        # read data
-        cText = fIn.read(bufferSize)
+    # Keep the last ciphertext block until the size byte and HMAC are known.
+    trailer_size = 1 + 32
+    keep = AESBlockSize + trailer_size
+    tail = b""
+    while True:
+        chunk = fIn.read(bufferSize)
+        if not chunk:
+            break
+        data = tail + chunk
+        tail = data[-keep:]
+        cText = data[:-keep]
+        if cText:
+            hmac0Act.update(cText)
+            fOut.write(decryptor0.update(cText))
 
-        # end of buffer
-        if len(fIn.peek(32 + 1)) < 32 + 1:
-            last_block_reached = True
-            cText += fIn.read()
-            fs16 = cText[-32 - 1]  # plaintext file size mod 16 lsb positions
-            hmac0 = cText[-32:]
-            cText = cText[: -32 - 1]
-
-        # update HMAC
-        hmac0Act.update(cText)
-        # decrypt data and write it to output file
-        pText = decryptor0.update(cText)
-
-        # remove padding
-        if last_block_reached:
-            toremove = (16 - fs16) % 16
-            if toremove:
-                pText = pText[:-toremove]
-
-        fOut.write(pText)
-
-    # HMAC check
-    if hmac0 != hmac0Act.finalize():
+    if len(tail) < trailer_size:
+        raise ValueError("File is corrupted.")
+    cText = tail[:-trailer_size]
+    fs16 = tail[-trailer_size]
+    hmac0Act.update(cText)
+    if tail[-32:] != hmac0Act.finalize():
         raise ValueError("Bad HMAC (file is corrupted).")
+
+    pText = decryptor0.update(cText) + decryptor0.finalize()
+    toremove = (AESBlockSize - fs16) % AESBlockSize
+    if toremove:
+        pText = pText[:-toremove]
+    fOut.write(pText)
 
 # BufferableFileobj class
 # A fileobj suitable as input to io.BufferedReader
